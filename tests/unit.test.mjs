@@ -4,6 +4,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+import { buildUserscript } from '../scripts/build_userscript.mjs';
 
 import { DEFAULT_IG_APP_ID, DEFAULT_SETTINGS } from '../src/lib/constants.js';
 import { shortcodeToMediaId, mediaIdToShortcode } from '../src/lib/shortcode.js';
@@ -508,4 +512,184 @@ test('reels: 识别 clips_tab_pinned_user_ids 置顶、薄节点补水判断与 
   // 3. Reels 选项卡导出的 Markdown 标题应为 "Instagram Reels 归档"
   const reelMd = buildPostsMarkdown([], { username: 'creator_c', pageType: 'profile_reels' });
   assert.ok(reelMd.includes('# @creator_c Instagram Reels 归档'));
+});
+
+test('userscript: 构建产物元数据安全完整且可在模拟油猴沙箱中注入样式、注册菜单并嗅探 GraphQL doc_id', async () => {
+  const buildInfo = buildUserscript();
+  const code = fs.readFileSync(buildInfo.outPath, 'utf8');
+
+  // 1. 校验 UserScript 元数据头与域名白名单
+  assert.ok(code.includes('// @name         IG 批量下载助手 (IG Mass Downloader)'));
+  assert.ok(code.includes('// @downloadURL  https://raw.githubusercontent.com/virtualobserver/ig-mass-downloader/main/dist/ig-mass-downloader.user.js'));
+  assert.ok(code.includes('// @grant        GM_xmlhttpRequest'));
+  assert.ok(code.includes('// @grant        GM_addStyle'));
+  assert.ok(code.includes('// @grant        GM_registerMenuCommand'));
+  assert.ok(code.includes('// @connect      cdninstagram.com'));
+  assert.ok(code.includes('// @connect      fbcdn.net'));
+  // 确保打包产物里不再残留 ES Module 语法关键字
+  assert.equal(/^import\s*\{/m.test(code), false);
+  assert.equal(/^export\s+(?:async\s+function|function|class|const)/m.test(code), false);
+
+  // 2. 在 node:vm 模拟的 Tampermonkey 沙箱中执行脚本并验证运行时行为
+  const gmStore = new Map();
+  const registeredMenus = [];
+  const injectedStyles = [];
+  const runtimeErrors = [];
+
+  const createMockElement = (tag) => {
+    const classSet = new Set();
+    const elem = {
+      tagName: String(tag || 'div').toUpperCase(),
+      children: [],
+      style: {},
+      dataset: {},
+      attributes: {},
+      parentElement: null,
+      textContent: '',
+      value: '',
+      type: '',
+      title: '',
+      checked: false,
+      disabled: false,
+      classList: {
+        add: (...names) => names.forEach((n) => classSet.add(n)),
+        remove: (...names) => names.forEach((n) => classSet.delete(n)),
+        toggle: (name, force) => {
+          const next = force === undefined ? !classSet.has(name) : Boolean(force);
+          if (next) classSet.add(name);
+          else classSet.delete(name);
+          return next;
+        },
+        contains: (name) => classSet.has(name)
+      },
+      set className(val) {
+        classSet.clear();
+        String(val || '').split(/\s+/).filter(Boolean).forEach((n) => classSet.add(n));
+      },
+      get className() {
+        return Array.from(classSet).join(' ');
+      },
+      appendChild(child) {
+        if (child) {
+          child.parentElement = this;
+          this.children.push(child);
+        }
+        return child;
+      },
+      append(...nodes) {
+        nodes.forEach((n) => this.appendChild(n));
+      },
+      prepend(child) {
+        if (child) {
+          child.parentElement = this;
+          this.children.unshift(child);
+        }
+        return child;
+      },
+      setAttribute(k, v) {
+        this.attributes[k] = String(v);
+      },
+      getAttribute(k) {
+        return this.attributes[k] ?? null;
+      },
+      addEventListener() {},
+      insertAdjacentElement() {},
+      remove() {},
+      closest: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 })
+    };
+    return elem;
+  };
+
+  const mockBody = createMockElement('body');
+  const mockDoc = {
+    readyState: 'complete',
+    documentElement: { dataset: {}, clientWidth: 1280, clientHeight: 800, appendChild() {} },
+    head: { appendChild() {} },
+    body: mockBody,
+    cookie: 'csrftoken=mock_csrf_123',
+    createElement: (tag) => createMockElement(tag),
+    createElementNS: (_ns, tag) => createMockElement(tag),
+    addEventListener() {},
+    querySelector: (sel) => (sel === '.igmd-root' ? null : null),
+    querySelectorAll: () => []
+  };
+
+  let origFetchCalled = false;
+  const mockPageWindow = {
+    location: { pathname: '/creator_c/reels/', search: '', href: 'https://www.instagram.com/creator_c/reels/' },
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    fetch: async () => {
+      origFetchCalled = true;
+      return { status: 200, text: async () => '{}' };
+    }
+  };
+  mockPageWindow.window = mockPageWindow;
+
+  const sandbox = {
+    window: mockPageWindow,
+    unsafeWindow: mockPageWindow,
+    document: mockDoc,
+    location: mockPageWindow.location,
+    URL,
+    URLSearchParams,
+    TextEncoder,
+    TextDecoder,
+    AbortController,
+    DOMException,
+    getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', display: 'flex', position: 'relative', overflow: 'visible' }),
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: () => 0,
+    setTimeout: (fn) => {
+      void fn;
+      return 1;
+    },
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    GM_addStyle: (css) => injectedStyles.push(css),
+    GM_getValue: (k, def) => (gmStore.has(k) ? gmStore.get(k) : def),
+    GM_setValue: (k, v) => gmStore.set(k, v),
+    GM_deleteValue: (k) => gmStore.delete(k),
+    GM_registerMenuCommand: (title, cb) => registeredMenus.push({ title, cb }),
+    GM_xmlhttpRequest: () => {},
+    GM_download: () => {},
+    console: {
+      log() {},
+      warn() {},
+      error: (...args) => runtimeErrors.push(args.map(String).join(' '))
+    }
+  };
+
+  vm.runInNewContext(code, sandbox, { filename: 'ig-mass-downloader.user.js' });
+  await new Promise((r) => setTimeout(r, 20));
+
+  // 触发一次伪造的 PolarisProfileReelsTabContentQuery fetch 请求，验证嗅探器是否正确记录 doc_id
+  await mockPageWindow.fetch('/api/graphql', {
+    method: 'POST',
+    headers: { 'x-ig-app-id': '936619743392459', 'x-asbd-id': '359341' },
+    body: new URLSearchParams({
+      fb_api_req_friendly_name: 'PolarisProfileReelsTabContentQuery',
+      doc_id: '29460803340213850'
+    }).toString()
+  });
+
+  assert.equal(runtimeErrors.length, 0);
+  assert.equal(origFetchCalled, true);
+  assert.equal(mockDoc.documentElement.dataset.igmdRuntime, 'userscript');
+  assert.ok(injectedStyles.length === 1 && injectedStyles[0].includes('.igmd-fab'));
+  assert.ok(registeredMenus.some((m) => m.title.includes('IG 下载面板')));
+  assert.equal(
+    gmStore.get('igmd_gm_igmd_captured_query_hashes')?.docIds?.PolarisProfileReelsTabContentQuery,
+    '29460803340213850'
+  );
+  assert.equal(gmStore.get('igmd_gm_igmd_captured_headers')?.['x-asbd-id'], '359341');
 });

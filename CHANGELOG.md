@@ -2,6 +2,19 @@
 
 所有公开版本的重大功能与改进均记录于此文件。
 
+## [1.1.0] - 2026-12-07
+
+### 新增特性
+
+- **Tampermonkey 油猴脚本版本与零依赖构建器**：
+  - 新增零外部依赖的 [build_userscript.mjs](scripts/build_userscript.mjs)（`npm run build:userscript`），基于同一套原生 ESM 源码直接生成单文件 [ig-mass-downloader.user.js](dist/ig-mass-downloader.user.js)。
+  - 内置 `@run-at document-start` 只读网络嗅探与局部 `GM_*` 运行时适配层（支持 `GM_xmlhttpRequest` 跨域拉取、`GM_getValue`/`GM_setValue` 配置持久化、`GM_addStyle` 样式注入与油猴扩展菜单快捷键）。
+  - 支持通过 GitHub Raw 链接一键安装并自动检测更新。
+
+### 改进
+
+- 补充油猴产物的元数据检查与 `node:vm` 沙箱运行验证单元测试。
+
 ## [1.0.0] - 2026-12-07
 
 ### 新增特性

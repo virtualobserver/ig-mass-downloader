@@ -83,3 +83,17 @@ Instagram 联合创作帖的 `item.user` 为发起人，其余受邀创作者位
 
 - Service Worker 在代理解析下载链接前会校验 `URL` 协议必须为 `https:` 且域名后缀严格匹配 `instagram.com`、`cdninstagram.com` 或 `fbcdn.net`。
 - 用户界面的文本全部通过 `textContent` 写入或经过 `escapeHtmlAttr` 转义处理，杜绝将帖子文案当作可执行 HTML 注入主页面 DOM。
+
+---
+
+## 六、双端同源构建：Tampermonkey 油猴单文件适配 (`scripts/build_userscript.mjs`)
+
+为保证零外部构建依赖并同时维护「MV3 扩展」与「油猴脚本」两套交付物，项目通过 `node scripts/build_userscript.mjs` 将 `src/lib/*` 与 `src/content/*` 12 个原生 ES Module 以及 `src/content/content.css` 按拓扑顺序包装为作用域隔离的模块工厂并输出单文件 `dist/ig-mass-downloader.user.js`：
+
+- **`@run-at document-start` 只读嗅探器**：轻量包装宿主 `unsafeWindow.fetch` 与 `XMLHttpRequest.prototype.{open, setRequestHeader, send}`，实时收集 `x-ig-*` 请求头、`fb_dtsg`、`lsd` 与 Polaris GraphQL `doc_id`，取代 MV3 后台的 `chrome.webRequest`。
+- **局部作用域 `chrome.*` 适配器**（不修改全局 `window.chrome`）：
+  - `chrome.storage.local` -> `GM_getValue` / `GM_setValue` / `GM_deleteValue`（异常时回退 `localStorage`）；
+  - `chrome.runtime.onMessage` -> `GM_registerMenuCommand('打开 / 收起 IG 下载面板', ...)`；
+  - `fetch_media_base64` -> `GM_xmlhttpRequest({ responseType: 'arraybuffer', anonymous: true })`，受严格的 `@connect` 与 `isAllowedMediaUrl` 双重域名白名单约束；
+  - `download_file` -> `GM_download`（若浏览器不支持子目录 `/` 自动扁平化重试，仍受限则回退 Blob 下载）；
+  - `content.css` -> `GM_addStyle`（并在 `document.body` 就绪且无重复实例时设置 `document.documentElement.dataset.igmdRuntime = 'userscript'`）。

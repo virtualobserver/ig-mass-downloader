@@ -2,9 +2,10 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4f46e5.svg)
+![Tampermonkey](https://img.shields.io/badge/Userscript-Tampermonkey-00485b.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-10b981.svg)
 
-纯净、零遥测的 Microsoft Edge / Chrome **Manifest V3** Instagram 批量下载扩展。全部源码采用原生 ES Module 编写，**无打包混淆、无第三方 SDK、无外部遥测与远端规则下发**，在本地完成图片/视频/Reels/头像/快拍/精选集采集与 ZIP 打包，并支持导出排版友好的 **Markdown (`posts.md` / `profile.md`)** 与 **JSON (`posts.json` / `profile.json`)** 归档。
+纯净、零遥测的 Microsoft Edge / Chrome 浏览器端 Instagram 批量下载工具，**同一套零依赖源码同时支持「Tampermonkey 油猴脚本」与「Manifest V3 浏览器扩展」两种运行形态**。全部核心代码采用原生 ES Module 编写，**无打包混淆、无第三方 SDK、无外部遥测与远端规则下发**，在本地完成图片/视频/Reels/头像/快拍/精选集采集与 ZIP 打包，并支持导出排版友好的 **Markdown (`posts.md` / `profile.md`)** 与 **JSON (`posts.json` / `profile.json`)** 归档。
 
 > 📖 技术实现与模块说明请参阅 [架构设计文档](docs/ARCHITECTURE.md)，版本变更请参阅 [更新日志](CHANGELOG.md)。
 
@@ -37,19 +38,30 @@
 
 ## 安装与加载
 
-### 方式一：通过 Git 克隆加载
+### 方式一（推荐）：Tampermonkey 油猴脚本一键安装
 
-```bash
-git clone https://github.com/virtualobserver/ig-mass-downloader.git
-```
+无需开启浏览器开发人员模式，支持 Edge / Chrome / Firefox 上的 Tampermonkey 或 Violentmonkey，安装后自动通过 GitHub Raw 获取更新：
 
-### 方式二：下载 Release / ZIP 解压
+1. 确保浏览器已安装 **Tampermonkey** 扩展。
+2. 点击下方一键安装链接（Tampermonkey 会自动拦截 `.user.js` 并弹出安装界面）：
+   - **[点击一键安装 `ig-mass-downloader.user.js`](https://raw.githubusercontent.com/virtualobserver/ig-mass-downloader/main/dist/ig-mass-downloader.user.js)**
+3. 点击面板中的 **「安装」**。
+4. 打开或刷新 [Instagram](https://www.instagram.com/)（确认已登录），页面右下角即会出现 **「IG 下载」** 悬浮入口（也可在 Tampermonkey 扩展菜单中点击 **「打开 / 收起 IG 下载面板」**）。
 
-1. 在 GitHub 仓库页面点击 **Code -> Download ZIP** 并解压到本地目录（目录路径中不要删除 `src/`、`_locales/`、`icons/` 等子目录）。
+> 💡 如果你想自行审查并从源码重新生成单文件脚本，只需在仓库根目录执行 `npm run build:userscript`，即可输出最新的 [ig-mass-downloader.user.js](dist/ig-mass-downloader.user.js)。
+
+### 方式二：作为原生 MV3 扩展加载（无需 Tampermonkey）
+
+1. 通过 Git 克隆或下载 Release / ZIP 解压到本地：
+   ```bash
+   git clone https://github.com/virtualobserver/ig-mass-downloader.git
+   ```
 2. 打开 Microsoft Edge（访问 `edge://extensions/`）或 Google Chrome（访问 `chrome://extensions/`）。
-3. 打开右上角/左侧的 **开发人员模式（Developer mode）**。
+3. 打开 **开发人员模式（Developer mode）**。
 4. 点击 **加载解压缩的扩展（Load unpacked）**，选择 `ig-mass-downloader` 文件夹（包含 `manifest.json` 的目录）。
-5. 打开或刷新 [Instagram](https://www.instagram.com/)（确认已登录），页面右下角即会出现 **「IG 下载」** 悬浮入口；也可点击浏览器工具栏扩展图标直接展开/收起面板。
+5. 打开或刷新 [Instagram](https://www.instagram.com/)（确认已登录）即可使用；浏览器右上角扩展栏也可切换面板。
+
+> **提示**：如已改用油猴脚本，请在 `edge://extensions/` 中关闭或移除 MV3 扩展版本，避免页面上重复运行。
 
 ---
 
@@ -110,15 +122,18 @@ git clone https://github.com/virtualobserver/ig-mass-downloader.git
 ```text
 ig-mass-downloader/
 ├── manifest.json                 # MV3 扩展清单（最小权限 + 严格域名白名单）
-├── package.json                  # Node ESM 元数据与测试脚本入口
+├── package.json                  # Node ESM 元数据、油猴构建与测试脚本入口
 ├── README.md                     # 项目说明与使用指南
 ├── CHANGELOG.md                  # 版本更新日志
 ├── LICENSE                       # MIT 开源许可证
+├── dist/
+│   └── ig-mass-downloader.user.js # 一键安装的 Tampermonkey 单文件油猴脚本
 ├── docs/
 │   └── ARCHITECTURE.md           # 技术架构与抓取链路设计文档
 ├── _locales/                     # 国际化文案（zh_CN / en）
 ├── icons/                        # 扩展图标（16 / 48 / 128 px）
 ├── scripts/
+│   ├── build_userscript.mjs      # 零依赖油猴单文件构建脚本
 │   └── generate_icons.py         # PNG 图标生成脚本
 ├── src/
 │   ├── background/               # Service Worker、请求头捕获与媒体代理下载
@@ -136,9 +151,12 @@ ig-mass-downloader/
 需要 Node.js (>= 20) 与 Python 3：
 
 ```powershell
-# 运行核心库单元测试
+# 运行核心库与油猴产物单元测试
 npm test
 # 或：node --test tests/unit.test.mjs
+
+# 从源码重新构建油猴单文件脚本
+npm run build:userscript
 
 # 校验纯 JS ZipBuilder 与标准库 zipfile 兼容性
 python tests/verify_zip.py
