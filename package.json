@@ -1,0 +1,14 @@
+{
+  "name": "ig-mass-downloader",
+  "version": "1.0.0",
+  "description": "纯净零遥测的 Instagram 批量下载浏览器扩展（MV3），支持全部帖子/Reels/快拍/精选集/头像下载、联合创作智能命名与自适应图文 Markdown/JSON 归档。",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/virtualobserver/ig-mass-downloader.git"
+  },
+  "scripts": {
+    "test": "node --test tests/unit.test.mjs"
+  }
+}

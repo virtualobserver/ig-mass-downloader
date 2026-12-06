@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "IG Mass Downloader (Clean Rewrite)"
+  },
+  "extDescription": {
+    "message": "Clean, zero-telemetry Instagram media downloader for posts, Reels, Stories, Highlights, and Saved collections."
+  },
+  "actionTitle": {
+    "message": "Toggle IG Mass Downloader Panel"
+  }
+}
